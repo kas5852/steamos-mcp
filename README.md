@@ -2,6 +2,8 @@
 
 Zero-sudo MCP server and stdlib user daemon (`steamos-agentd`) for SteamOS, Bazzite, Steam Deck and Intel Xe handhelds.
 
+*Live-tested on Intel Xe3 / Panther Lake (OneXPlayer 3, SteamOS 3.11); AMD RDNA (`amdgpu` / Steam Deck / Bazzite) telemetry paths are implemented and unit-tested.*
+
 ## Features
 
 - Captures composited Gamescope frames over PipeWire with automatic 15s stream suspend plus `gamescopectl` fallback.
