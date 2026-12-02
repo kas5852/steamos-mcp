@@ -127,17 +127,24 @@ def test_socket_disconnect_mid_hold_aborts_and_releases_buttons_under_500ms(
 
         # Verify release happens within <500ms (nowhere near 15,000ms!)
         released = False
+        active_inputs_path = env.runtime_dir / "steamos-mcp" / "active_inputs.json"
         while (time.monotonic() - t_drop) < 0.8:
             has_btn_up = any(c[-3:] == ["Gamepad:Button:South", "b", "false"] for c in cmd_log)
             has_trig_up = any(c[-3:] == ["Gamepad:Trigger:RightTrigger", "d", "0.0000"] for c in cmd_log)
-            if has_btn_up and has_trig_up and not daemon.gamepad._held_buttons:
+            if (
+                has_btn_up
+                and has_trig_up
+                and not daemon.gamepad._held_buttons
+                and not daemon.gamepad._held_triggers
+                and not active_inputs_path.exists()
+            ):
                 released = True
                 break
             time.sleep(0.01)
         elapsed_ms = (time.monotonic() - t_drop) * 1000.0
         assert released is True, f"Inputs were not released rapidly after disconnect (cmd_log={cmd_log})"
         assert elapsed_ms < 500.0, f"Disconnect release took {elapsed_ms:.1f}ms (expected <500ms)"
-        assert not (env.runtime_dir / "steamos-mcp" / "active_inputs.json").exists()
+        assert not active_inputs_path.exists()
     finally:
         client.close()
         server.stop()

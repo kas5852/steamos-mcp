@@ -1566,6 +1566,7 @@ class GamepadController:
         self.mode: str = "player1_composite"  # "player1_composite" | "virtual_uinput"
         self.uinput_pad = uinput_pad or PersistentUinputPad()
         self._lock = threading.Lock()
+        self._io_lock = threading.RLock()
         self._exec_lock = threading.RLock()
         self._abort_event = threading.Event()
         self._held_buttons: set[str] = set()
@@ -1734,51 +1735,53 @@ class GamepadController:
     def _set_input(self, name: str, active: bool) -> None:
         kind, cap = self.resolve_capability(name)
         key = name.strip().lower()
-        if self.mode != "player1_composite" and kind == "button" and key not in _UINPUT_BTN_CODES:
-            raise RpcError(
-                "ERR_UNSUPPORTED_UINPUT_BUTTON",
-                f"Button '{name}' is only supported in player1_composite (InputPlumber) mode",
-            )
+        with self._io_lock:
+            if self.mode != "player1_composite" and kind == "button" and key not in _UINPUT_BTN_CODES:
+                raise RpcError(
+                    "ERR_UNSUPPORTED_UINPUT_BUTTON",
+                    f"Button '{name}' is only supported in player1_composite (InputPlumber) mode",
+                )
 
-        # Record active state BEFORE sending so mid-command timeouts/crashes are always cleaned up
-        if active:
-            if kind == "button":
-                self._held_buttons.add(key)
-            else:
-                self._held_triggers.add(key)
-            self._persist_active_inputs()
+            # Record active state BEFORE sending so mid-command timeouts/crashes are always cleaned up
+            if active:
+                if kind == "button":
+                    self._held_buttons.add(key)
+                else:
+                    self._held_triggers.add(key)
+                self._persist_active_inputs()
 
-        if self.mode == "player1_composite":
-            if kind == "button":
-                self._busctl_send_button(cap, active)
+            if self.mode == "player1_composite":
+                if kind == "button":
+                    self._busctl_send_button(cap, active)
+                else:
+                    self._busctl_send_trigger(cap, 1.0 if active else 0.0)
             else:
-                self._busctl_send_trigger(cap, 1.0 if active else 0.0)
-        else:
-            if kind == "button":
-                self.uinput_pad.set_button(key, active)
-            else:
-                self.uinput_pad.set_trigger(key, 1.0 if active else 0.0)
+                if kind == "button":
+                    self.uinput_pad.set_button(key, active)
+                else:
+                    self.uinput_pad.set_trigger(key, 1.0 if active else 0.0)
 
-        if not active:
-            if kind == "button":
-                self._held_buttons.discard(key)
-            else:
-                self._held_triggers.discard(key)
-            self._persist_active_inputs()
+            if not active:
+                if kind == "button":
+                    self._held_buttons.discard(key)
+                else:
+                    self._held_triggers.discard(key)
+                self._persist_active_inputs()
 
     def _set_stick(self, stick: str, x: float, y: float) -> None:
         cap = INPUTPLUMBER_AXIS_MAP[stick]
         recentering = x == 0.0 and y == 0.0
-        if not recentering:
-            self._active_sticks.add(stick)
-            self._persist_active_inputs()
-        if self.mode == "player1_composite":
-            self._busctl_send_stick(cap, x, y)
-        else:
-            self.uinput_pad.set_stick(stick, x, y)
-        if recentering:
-            self._active_sticks.discard(stick)
-            self._persist_active_inputs()
+        with self._io_lock:
+            if not recentering:
+                self._active_sticks.add(stick)
+                self._persist_active_inputs()
+            if self.mode == "player1_composite":
+                self._busctl_send_stick(cap, x, y)
+            else:
+                self.uinput_pad.set_stick(stick, x, y)
+            if recentering:
+                self._active_sticks.discard(stick)
+                self._persist_active_inputs()
 
     def _sleep_interruptible(self, seconds: float) -> bool:
         """Sleep up to seconds; return True if aborted early."""
@@ -1794,32 +1797,34 @@ class GamepadController:
 
     def release_all(self) -> dict[str, Any]:
         """Release EVERY held button, trigger, and stick safely (never raises on cleanup)."""
-        released_buttons: list[str] = []
-        released_triggers: list[str] = []
-        recentered_sticks: list[str] = []
-        for btn in list(self._held_buttons):
-            try:
-                self._set_input(btn, False)
-            except Exception:
-                self._held_buttons.discard(btn)
-            released_buttons.append(btn)
-        for trig in list(self._held_triggers):
-            try:
-                self._set_input(trig, False)
-            except Exception:
-                self._held_triggers.discard(trig)
-            released_triggers.append(trig)
-        for stk in list(self._active_sticks):
-            try:
-                self._set_stick(stk, 0.0, 0.0)
-            except Exception:
-                self._active_sticks.discard(stk)
-            recentered_sticks.append(stk)
-        return {
-            "released_buttons": released_buttons,
-            "released_triggers": released_triggers,
-            "recentered_sticks": recentered_sticks,
-        }
+        with self._io_lock:
+            released_buttons: list[str] = []
+            released_triggers: list[str] = []
+            recentered_sticks: list[str] = []
+            for btn in list(self._held_buttons):
+                try:
+                    self._set_input(btn, False)
+                except Exception:
+                    self._held_buttons.discard(btn)
+                released_buttons.append(btn)
+            for trig in list(self._held_triggers):
+                try:
+                    self._set_input(trig, False)
+                except Exception:
+                    self._held_triggers.discard(trig)
+                released_triggers.append(trig)
+            for stk in list(self._active_sticks):
+                try:
+                    self._set_stick(stk, 0.0, 0.0)
+                except Exception:
+                    self._active_sticks.discard(stk)
+                recentered_sticks.append(stk)
+            self._persist_active_inputs()
+            return {
+                "released_buttons": released_buttons,
+                "released_triggers": released_triggers,
+                "recentered_sticks": recentered_sticks,
+            }
 
     def automation_stop(self) -> dict[str, Any]:
         """Hard killswitch: aborts running macros/holds and releases every virtual input."""
