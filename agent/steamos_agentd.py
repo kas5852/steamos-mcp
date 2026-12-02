@@ -2520,17 +2520,23 @@ def discover_steam_userdata_dirs(steam_dir: Path) -> list[Path]:
         if uid_int <= 0:
             continue
         priority = 0 if entry.name in most_recent_ids else 1
-        mtime = 0.0
+        config_mtimes: list[float] = []
         for probe in (
             entry / "config" / "localconfig.vdf",
             entry / "config" / "shortcuts.vdf",
-            entry,
         ):
             try:
-                if probe.exists():
-                    mtime = max(mtime, probe.stat().st_mtime)
+                if probe.is_file():
+                    config_mtimes.append(probe.stat().st_mtime)
             except OSError:
                 pass
+        if config_mtimes:
+            mtime = max(config_mtimes)
+        else:
+            try:
+                mtime = entry.stat().st_mtime
+            except OSError:
+                mtime = 0.0
         candidates.append((priority, -mtime, uid_int, entry))
 
     candidates.sort(key=lambda item: (item[0], item[1], item[2]))
