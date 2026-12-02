@@ -1,0 +1,20 @@
+[Unit]
+Description=steamos-mcp on-device user daemon (vision, InputPlumber, CEF, telemetry, 250ms arbiter)
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/share/steamos-mcp/steamos_agentd.py --socket %t/steamos-mcp.sock
+ExecStopPost=-/usr/bin/python3 %h/.local/share/steamos-mcp/steamos_agentd.py --cleanup
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+Nice=5
+Environment=PYTHONUNBUFFERED=1
+Environment=STEAMOS_MCP_MODE=supervised
+Environment=DISPLAY=:0
+Environment=GAMESCOPE_WAYLAND_DISPLAY=gamescope-0
+
+[Install]
+WantedBy=default.target

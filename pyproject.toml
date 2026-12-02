@@ -1,0 +1,79 @@
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "steamos-mcp"
+version = "0.1.0"
+description = "Zero-sudo SteamOS and Linux handheld gaming MCP server with PipeWire capture, InputPlumber P1 control, Steam CEF automation, AMD RDNA / Intel Xe telemetry, and cgroup v2 build freezing."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "kas5852" }]
+keywords = [
+    "mcp",
+    "steamos",
+    "steam-deck",
+    "bazzite",
+    "gamescope",
+    "inputplumber",
+    "handheld",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "mcp>=1.6.0",
+    "pillow>=10.0.0",
+    "httpx>=0.27.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/kas5852/steamos-mcp"
+Repository = "https://github.com/kas5852/steamos-mcp"
+Issues = "https://github.com/kas5852/steamos-mcp/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+steamos-mcp = "steamos_mcp.host.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/steamos_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "error",
+]
+markers = [
+    "e2e: Live end-to-end tests against a real SteamOS handheld (run with --e2e)",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["src", "agent", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["steamos_mcp", "tests"]

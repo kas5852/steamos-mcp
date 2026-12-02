@@ -1,0 +1,12 @@
+[Unit]
+Description=Background builds and shader-prep slice (auto-frozen by steamos-agentd during gameplay)
+Documentation=https://github.com/kas5852/steamos-mcp
+
+[Slice]
+# Minimum CPU/IO weight for background builds; set STEAMOS_MCP_BG_CPUS during install to pin efficiency cores.
+# When a foreground game is detected, steamos-agentd writes 1 to cgroup.freeze (0.00 W in <10 ms).
+CPUWeight=1
+IOWeight=10
+MemoryHigh=8G
+MemoryMax=12G
+TasksMax=512
